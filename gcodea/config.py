@@ -2,7 +2,8 @@ from dataclasses import dataclass
 
 @dataclass
 class Config:
-    block_size: int = 128
+    # Larger context requires training a new checkpoint with this setting.
+    block_size: int = 512
     batch_size: int = 32
     max_iters: int = 1000
     eval_interval: int = 100

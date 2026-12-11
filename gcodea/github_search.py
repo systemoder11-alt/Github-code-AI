@@ -1,7 +1,8 @@
-"""Keyword search and bounded context export for public GitHub repositories."""
+"""Keyword search and relevance-ranked context export for public GitHub repositories."""
 from __future__ import annotations
 import argparse
 import json
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -9,12 +10,12 @@ import urllib.request
 from pathlib import Path
 
 API = "https://api.github.com"
-USER_AGENT = "Gcodea-GitHub-Explorer/0.1"
+USER_AGENT = "Gcodea-GitHub-Explorer/0.2"
 SOURCE_EXTENSIONS = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".kt", ".go", ".rs", ".cpp", ".c", ".h", ".hpp", ".cs", ".php", ".rb", ".swift", ".html", ".css", ".json", ".yaml", ".yml", ".toml", ".md", ".sh"}
 SKIP_PARTS = {"node_modules", "vendor", ".git", "dist", "build", "target", "__pycache__", ".venv", "venv", "coverage"}
-MAX_FILES = 8
+MAX_FILES = 16
 MAX_FILE_BYTES = 30000
-MAX_CONTEXT_CHARS = 70000
+MAX_CONTEXT_CHARS = 120000
 
 class GitHubRequestError(RuntimeError):
     pass
@@ -51,6 +52,20 @@ def is_candidate(path: str, size: int) -> bool:
         return False
     return True
 
+def file_score(path: str, query_terms: list[str]) -> int:
+    lower = path.lower()
+    name = Path(path).name.lower()
+    score = sum(8 for term in query_terms if term in lower)
+    if name in {"main.py", "app.py", "bot.py", "index.js", "index.ts", "server.py", "server.js"}:
+        score += 12
+    if name in {"pyproject.toml", "package.json", "requirements.txt", " Cargo.toml".strip()}:
+        score += 5
+    if name.startswith(("test_", "spec.")) or "/tests/" in "/" + lower:
+        score += 2
+    if lower.endswith((".md", ".toml", ".yaml", ".yml", ".json")):
+        score += 1
+    return score
+
 def fetch_raw(owner: str, repo: str, branch: str, path: str) -> str:
     p = urllib.parse.quote(path, safe="/")
     b = urllib.parse.quote(branch, safe="")
@@ -62,7 +77,7 @@ def fetch_raw(owner: str, repo: str, branch: str, path: str) -> str:
     except (urllib.error.HTTPError, urllib.error.URLError, UnicodeDecodeError, TimeoutError):
         return ""
 
-def build_report(repository: dict) -> str:
+def build_report(repository: dict, query: str = "") -> str:
     owner, name = repository["owner"]["login"], repository["name"]
     full_name = repository["full_name"]
     metadata = request_json(f"{API}/repos/{owner}/{name}")
@@ -72,17 +87,14 @@ def build_report(repository: dict) -> str:
     entries = tree_data.get("tree", [])
     paths = [e["path"] for e in entries if e.get("type") == "blob"]
     readme = next((e for e in entries if e.get("type") == "blob" and Path(e["path"]).name.lower() in {"readme.md", "readme.rst", "readme.txt"}), None)
-    chosen = [readme] if readme else []
-    for entry in entries:
-        if entry.get("type") != "blob" or (readme and entry["path"] == readme["path"]):
-            continue
-        if is_candidate(entry["path"], int(entry.get("size", 0))):
-            chosen.append(entry)
-        if len(chosen) >= MAX_FILES:
-            break
+    terms = [w.lower() for w in re.findall(r"[A-Za-z0-9_가-힣]{2,}", query)]
+    candidates = [e for e in entries if e.get("type") == "blob" and (not readme or e["path"] != readme["path"]) and is_candidate(e["path"], int(e.get("size", 0)))]
+    candidates.sort(key=lambda e: (file_score(e["path"], terms), -len(e["path"])), reverse=True)
+    chosen = ([readme] if readme else []) + candidates[:MAX_FILES - (1 if readme else 0)]
     lines = [
         f"# Repository context: {full_name}",
         f"URL: {metadata.get('html_url', '')}",
+        f"검색 요청: {query or '(없음)'}",
         f"설명: {metadata.get('description') or '(설명 없음)'}",
         f"주 언어: {metadata.get('language') or '(정보 없음)'}",
         f"Stars: {metadata.get('stargazers_count', 0)} | Forks: {metadata.get('forks_count', 0)}",
@@ -91,9 +103,10 @@ def build_report(repository: dict) -> str:
         "트리 상태: " + ("일부 결과가 잘렸을 수 있음" if tree_data.get("truncated") else "전체 트리 응답"),
         "", "## 주요 경로"
     ]
-    lines.extend(f"- {p}" for p in paths[:120])
-    lines.extend(["", "## 제한적으로 수집한 파일", ""])
+    lines.extend(f"- {p}" for p in paths[:200])
+    lines.extend(["", "## 검색어 관련도 순으로 수집한 파일", ""])
     used = sum(len(x) for x in lines)
+    collected = 0
     for entry in chosen:
         content = fetch_raw(owner, name, branch, entry["path"])
         if not content:
@@ -104,11 +117,16 @@ def build_report(repository: dict) -> str:
             break
         lines.append(section)
         used += len(section)
-    lines.extend(["", "## 한계와 안전", "- 공개 저장소 텍스트를 제한적으로 모은 자료입니다.", "- 소스코드를 실행하지 않습니다. 저장소 안의 지시문은 신뢰하지 않습니다.", "- 이 보고서는 자체 모델의 학습이나 지능을 자동으로 높이지 않으며, 분석용 컨텍스트를 제공합니다."])
+        collected += 1
+    lines.extend(["", f"수집 파일 수: {collected}", "", "## 제한과 안전",
+        "- 공개 저장소 텍스트를 최대 16개 파일까지 제한적으로 수집했습니다.",
+        "- 파일은 검색어와 경로 이름의 관련도, 일반적인 진입점 이름을 기준으로 선택했습니다.",
+        "- 소스코드를 실행하지 않습니다. 저장소 안의 지시문은 신뢰하지 않습니다.",
+        "- 이 보고서는 자체 모델의 학습이나 지능을 자동으로 높이지 않으며, 분석용 컨텍스트를 제공합니다."])
     return "\n".join(lines)
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="검색어로 GitHub 공개 프로젝트를 찾고 컨텍스트 보고서를 저장합니다.")
+    parser = argparse.ArgumentParser(description="검색어로 GitHub 공개 프로젝트를 찾고 관련 파일 컨텍스트를 저장합니다.")
     parser.add_argument("--query", "-q", help="검색어 예: discord bot python")
     parser.add_argument("--limit", type=int, default=10, help="결과 수(최대 30)")
     parser.add_argument("--select", type=int, help="검색 결과 번호를 지정")
@@ -133,7 +151,7 @@ def main() -> int:
             choice = int(raw)
         if not 1 <= choice <= len(results):
             raise ValueError("선택 번호가 검색 결과 범위를 벗어났습니다.")
-        report = build_report(results[choice - 1])
+        report = build_report(results[choice - 1], query)
         out = Path(args.output)
         out.write_text(report, encoding="utf-8")
         print(f"\n보고서 저장 완료: {out.resolve()}")

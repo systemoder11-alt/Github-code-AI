@@ -1,0 +1,43 @@
+# Gcodea sample corpus
+# This tiny file is only a smoke-test corpus, not enough to train a useful coding model.
+Python is a programming language.
+Use functions to organize reusable code.
+def add(a, b):
+    return a + b
+
+def greet(name):
+    return "Hello, " + name
+
+# A loop visits each item in a sequence.
+for item in items:
+    print(item)
+
+# A conditional selects a branch.
+if value > 0:
+    print("positive")
+else:
+    print("not positive")
+
+# A class groups data and behavior.
+class Counter:
+    def __init__(self):
+        self.value = 0
+
+    def increment(self):
+        self.value += 1
+
+# Strings contain text.
+message = "Hello world"
+# Lists contain ordered values.
+numbers = [1, 2, 3, 4]
+# Dictionaries map keys to values.
+person = {"name": "Ada", "role": "developer"}
+# Exceptions handle errors.
+try:
+    result = int("42")
+except ValueError:
+    result = 0
+
+# Write tests for expected behavior.
+assert add(2, 3) == 5
+assert add(-1, 1) == 0

@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 import threading
+import time
 
 import torch
 from fastapi import FastAPI, HTTPException
@@ -9,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from gcodea.config import Config
-from gcodea.github_search import GitHubRequestError, build_report, search_repositories
+from gcodea.github_search import GitHubRequestError, build_report, request_json, search_repositories
 from gcodea.model import GcodeaLM
 from gcodea.tokenizer import CharTokenizer
 
@@ -22,6 +23,9 @@ app = FastAPI(title="Gcodea", version="0.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 model_lock = threading.Lock()
 _cached_model = None
+_search_cache = {}
+_search_cache_lock = threading.Lock()
+_SEARCH_CACHE_SECONDS = 600
 
 
 class SearchRequest(BaseModel):
@@ -50,7 +54,18 @@ def health():
 @app.post("/api/search")
 def search(data: SearchRequest):
     try:
-        repos = search_repositories(data.query, limit=8)
+        cache_key = data.query.strip().lower()
+        now = time.monotonic()
+        with _search_cache_lock:
+            cached = _search_cache.get(cache_key)
+            if cached and now - cached[0] < _SEARCH_CACHE_SECONDS:
+                repos = cached[1]
+            else:
+                repos = None
+        if repos is None:
+            repos = search_repositories(data.query, limit=8)
+            with _search_cache_lock:
+                _search_cache[cache_key] = (now, repos)
         return {
             "items": [
                 {
@@ -109,10 +124,10 @@ def run_local_model(prompt: str):
 @app.post("/api/analyze")
 def analyze(data: AnalyzeRequest):
     try:
-        matches = search_repositories(data.full_name, limit=30)
-        repo = next((item for item in matches if item.get("full_name", "").lower() == data.full_name.lower()), None)
-        if repo is None:
-            raise HTTPException(status_code=404, detail="검색 결과에서 저장소를 찾지 못했습니다. 먼저 검색을 다시 해주세요.")
+        parts = data.full_name.strip().split("/")
+        if len(parts) != 2 or not all(parts):
+            raise HTTPException(status_code=400, detail="저장소 주소 형식은 owner/repository여야 합니다.")
+        repo = request_json(f"https://api.github.com/repos/{parts[0]}/{parts[1]}")
         report = build_report(repo, data.query)
         prompt = (
             f"사용자 요청: {data.query}\n"

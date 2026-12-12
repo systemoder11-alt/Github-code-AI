@@ -63,7 +63,8 @@ main{width:min(940px,calc(100% - 32px));margin:0 auto;padding:52px 0 80px}.top{d
 <div class="query section"><input id="browserTarget" placeholder="도착 요소 CSS 선택자"><button id="browserDrag">드래그</button></div>
 <div class="notice">주의: 로그인 정보나 비밀번호를 입력하지 마세요. 중요한 변경이나 전송은 직접 확인하세요.</div>
 </section>
-\n<div class="footer">Gcodea is an experimental self-trained model. Results may be incorrect.</div>
+
+<div class="footer">Gcodea is an experimental self-trained model. Results may be incorrect.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);let selected=null;
@@ -73,6 +74,24 @@ $("searchBtn").onclick=async()=>{const q=$("searchInput").value.trim();if(q.leng
 function choose(repo){selected=repo;$("analysis").classList.remove("hidden");$("selectedTitle").textContent=repo.full_name;$("answer").textContent="분석 요청을 입력하고 분석 시작을 눌러 주세요.";$("notice").textContent="";$("context").textContent="";$("analysis").scrollIntoView({behavior:"smooth",block:"start"})}
 $("analyzeBtn").onclick=async()=>{if(!selected)return;const b=$("analyzeBtn");b.disabled=true;b.textContent="분석 중...";$("answer").textContent="GitHub 파일을 수집하고 Gcodea 모델을 실행하고 있습니다.";try{const data=await api("/api/analyze",{query:$("requestInput").value.trim(),full_name:selected.full_name});$("answer").textContent=data.answer;$("notice").textContent=data.notice+(!data.model_ready?" 모델 체크포인트가 없어 현재는 자료 수집까지만 완료되었습니다.":"");$("context").textContent=data.context_preview}catch(e){$("answer").textContent=e.message;$("answer").classList.add("error")}finally{b.disabled=false;b.textContent="분석 시작"}};
 $("searchInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("searchBtn").click()});health();
+
+const browserPost=async(path,data={})=>{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw new Error(j.detail||"브라우저 요청 실패");return j};
+const browserStatus=async()=>{try{const r=await fetch("/api/browser/status");const j=await r.json();$("browserStatus").textContent=j.running?"실행 중 · "+j.title+" · "+j.url:"브라우저가 실행되지 않았습니다."}catch(e){$("browserStatus").textContent=e.message}};
+const browserAction=async(action,extra={})=>{try{const j=await browserPost("/api/browser/action",{action,selector:$("browserSelector").value.trim(),text:$("browserText").value,...extra});$("browserStatus").textContent=j.running?"실행 중 · "+j.title+" · "+j.url:"브라우저가 실행되지 않았습니다."}catch(e){$("browserStatus").textContent=e.message}};
+$("browserStart").onclick=async()=>{const b=$("browserStart");b.disabled=true;b.textContent="여는 중...";try{const j=await browserPost("/api/browser/start",{url:$("browserUrl").value.trim()});$("browserStatus").textContent="실행 중 · "+j.title+" · "+j.url}catch(e){$("browserStatus").textContent=e.message}finally{b.disabled=false;b.textContent="브라우저 열기"}};
+$("browserClick").onclick=()=>browserAction("click");
+$("browserDouble").onclick=()=>browserAction("double_click");
+$("browserRight").onclick=()=>browserAction("right_click");
+$("browserFill").onclick=()=>browserAction("fill");
+$("browserPress").onclick=()=>browserAction("press");
+$("browserBack").onclick=()=>browserAction("back");
+$("browserForward").onclick=()=>browserAction("forward");
+$("browserReload").onclick=()=>browserAction("reload");
+$("browserScroll").onclick=()=>browserAction("scroll",{delta_y:650});
+$("browserDrag").onclick=()=>browserAction("drag",{target:$("browserTarget").value.trim()});
+$("browserStop").onclick=async()=>{try{await browserPost("/api/browser/stop");$("browserStatus").textContent="브라우저를 닫았습니다."}catch(e){$("browserStatus").textContent=e.message}};
+browserStatus();
+
 </script>
 </body>
 </html>

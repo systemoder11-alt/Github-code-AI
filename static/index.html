@@ -31,7 +31,39 @@ main{width:min(940px,calc(100% - 32px));margin:0 auto;padding:52px 0 80px}.top{d
 <div class="notice" id="notice"></div>
 <details class="section"><summary>수집한 GitHub 자료 미리보기</summary><pre id="context" class="output"></pre></details>
 </section>
-<div class="footer">Gcodea is an experimental self-trained model. Results may be incorrect.</div>
+
+<section class="panel section" id="browserPanel">
+<h2>Gcodea 브라우저 조종</h2>
+<p class="hint">이 기능은 Gcodea를 실행한 내 컴퓨터의 Chromium 브라우저만 조작합니다. 공개 웹사이트만 열 수 있습니다.</p>
+<div class="query"><input id="browserUrl" placeholder="https://example.com"><button id="browserStart">브라우저 열기</button></div>
+<div class="hint" id="browserStatus">브라우저가 실행되지 않았습니다.</div>
+<div class="section">
+<label for="browserSelector"><strong>대상 요소 CSS 선택자</strong></label>
+<input id="browserSelector" placeholder="예: input[name='q'], button.submit">
+</div>
+<div class="section">
+<label for="browserText"><strong>입력할 글자 또는 키</strong></label>
+<input id="browserText" placeholder="예: Gcodea">
+</div>
+<div class="query section">
+<button id="browserClick">클릭</button>
+<button id="browserDouble">더블 클릭</button>
+<button id="browserRight">우클릭</button>
+<button id="browserFill">입력</button>
+<button id="browserPress">키 입력</button>
+</div>
+<div class="query section">
+<button id="browserBack">뒤로</button>
+<button id="browserForward">앞으로</button>
+<button id="browserReload">새로고침</button>
+<button id="browserScroll">아래로 스크롤</button>
+<button id="browserStop">브라우저 닫기</button>
+</div>
+<div class="hint">드래그는 시작 요소와 도착 요소의 CSS 선택자를 입력한 뒤 아래 버튼을 누르세요.</div>
+<div class="query section"><input id="browserTarget" placeholder="도착 요소 CSS 선택자"><button id="browserDrag">드래그</button></div>
+<div class="notice">주의: 로그인 정보나 비밀번호를 입력하지 마세요. 중요한 변경이나 전송은 직접 확인하세요.</div>
+</section>
+\n<div class="footer">Gcodea is an experimental self-trained model. Results may be incorrect.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);let selected=null;

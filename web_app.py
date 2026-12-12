@@ -8,6 +8,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from fastapi import Request
+
+from gcodea.browser_control import browser_controller
 
 from gcodea.config import Config
 from gcodea.github_search import GitHubRequestError, build_report, request_json, search_repositories
@@ -35,6 +38,26 @@ class SearchRequest(BaseModel):
 class AnalyzeRequest(BaseModel):
     query: str = Field(min_length=2, max_length=300)
     full_name: str = Field(min_length=3, max_length=200)
+
+
+class BrowserStartRequest(BaseModel):
+    url: str = Field(min_length=3, max_length=2048)
+
+
+class BrowserActionRequest(BaseModel):
+    action: str
+    selector: str = Field(default="", max_length=500)
+    text: str = Field(default="", max_length=2000)
+    x: int = Field(default=0, ge=0, le=10000)
+    y: int = Field(default=0, ge=0, le=10000)
+    delta_y: int = Field(default=500, ge=-3000, le=3000)
+    target: str = Field(default="", max_length=500)
+
+
+def require_local_browser_request(request: Request):
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1", "testclient"):
+        raise HTTPException(status_code=403, detail="브라우저 제어는 이 컴퓨터에서 실행한 Gcodea에서만 사용할 수 있습니다.")
 
 
 @app.get("/")
@@ -155,3 +178,35 @@ def analyze(data: AnalyzeRequest):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (ValueError, OSError, RuntimeError, KeyError) as exc:
         raise HTTPException(status_code=500, detail=f"분석 중 오류가 발생했습니다: {exc}") from exc
+
+
+@app.get("/api/browser/status")
+def browser_status(request: Request):
+    require_local_browser_request(request)
+    return browser_controller.status()
+
+
+@app.post("/api/browser/start")
+def browser_start(data: BrowserStartRequest, request: Request):
+    require_local_browser_request(request)
+    try:
+        return browser_controller.start(data.url)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"브라우저 시작 실패: {exc}") from exc
+
+
+@app.post("/api/browser/action")
+def browser_action(data: BrowserActionRequest, request: Request):
+    require_local_browser_request(request)
+    try:
+        return browser_controller.action(
+            data.action, data.selector, data.text, data.x, data.y, data.delta_y, data.target
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"브라우저 작업 실패: {exc}") from exc
+
+
+@app.post("/api/browser/stop")
+def browser_stop(request: Request):
+    require_local_browser_request(request)
+    return browser_controller.stop()

@@ -22,3 +22,18 @@ A checkpoint trained with the previous 128-character setting cannot be loaded wi
 
 ## Limitations and safety
 The GitHub collector reads public text files only, does not execute repository code, and is subject to GitHub's anonymous API rate limits. It collects at most 16 source files, not an entire repository. The model is a small character-level experimental language model; a larger context window does not by itself make it understand code well or improve its intelligence. Outputs are not reliable code reviews. Use the separate rule-based checker with `python -m gcodea.repo_review` for heuristic pattern checks; findings are not confirmed vulnerabilities.
+
+## Local browser control (Windows)
+
+Browser automation runs on the computer that starts this local Gcodea server. It cannot control the browser on your PC when Gcodea is running only on Render.
+
+Install the browser dependency and Chromium:
+
+`python -m pip install -r requirements.txt`
+`python -m playwright install chromium`
+
+Start the local web app from the project folder:
+
+`python -m uvicorn web_app:app --host 127.0.0.1 --port 8000`
+
+Open `http://127.0.0.1:8000` and use the "Gcodea 브라우저 조종" panel. The browser control API accepts requests only from the local computer and blocks non-public network destinations. Supported actions include opening a site, CSS-selector click/double-click/right-click, filling and pressing a key in a selected element, scrolling, dragging between elements, back, forward, reload, and closing the browser. Use only websites you are allowed to access. Do not enter passwords or sensitive account information.
